@@ -2582,7 +2582,7 @@ lucrative,/ˈluːkrətɪv/,adj,"sinh lời cao, béo bở",C1,"Cloud software ha
     const s = window.VocabAIEngine.getSettings();
     document.getElementById('ai-provider-select').value = s.provider || 'smart-local';
     document.getElementById('ai-api-key-input').value = s.apiKey || '';
-    document.getElementById('ai-model-input').value = s.model || 'gemini-2.5-flash';
+    document.getElementById('ai-model-input').value = s.model || 'gemini-3.5-flash-lite';
     document.getElementById('ai-baseurl-input').value = s.baseUrl || 'https://api.openai.com/v1';
     document.getElementById('ai-test-result').classList.add('hidden');
     toggleAIProviderFields();
@@ -2599,7 +2599,7 @@ lucrative,/ˈluːkrətɪv/,adj,"sinh lời cao, béo bở",C1,"Cloud software ha
     const modelInput = document.getElementById('ai-model-input');
     const curModel = modelInput.value.trim();
     if (provider === 'gemini' && !curModel.startsWith('gemini-')) {
-      modelInput.value = 'gemini-2.5-flash';
+      modelInput.value = 'gemini-3.5-flash-lite';
     } else if (provider === 'openai' && (!curModel || curModel.startsWith('gemini-') || curModel.startsWith('hybrid-'))) {
       modelInput.value = 'gpt-4o-mini';
     }

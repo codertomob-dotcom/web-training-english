@@ -12,7 +12,7 @@
 
   const PROVIDER_PRESETS = {
     'smart-local': { label: 'Smart Local Hybrid', provider: 'smart-local', model: 'hybrid-local-v2', baseUrl: '' },
-    'gemini-flash': { label: 'Gemini 2.5 Flash', provider: 'gemini', model: 'gemini-2.5-flash', baseUrl: '' },
+    'gemini-flash': { label: 'Gemini 3.5 Flash-Lite', provider: 'gemini', model: 'gemini-3.5-flash-lite', baseUrl: '' },
     'groq-llama': { label: 'Groq Llama 3.3', provider: 'openai', model: 'llama-3.3-70b-versatile', baseUrl: 'https://api.groq.com/openai/v1' },
     'openrouter-free': { label: 'OpenRouter Free', provider: 'openai', model: 'meta-llama/llama-3.3-70b-instruct:free', baseUrl: 'https://openrouter.ai/api/v1' },
     'openai-mini': { label: 'OpenAI GPT-4o-mini', provider: 'openai', model: 'gpt-4o-mini', baseUrl: 'https://api.openai.com/v1' }
@@ -21,7 +21,7 @@
   const DEFAULT_SETTINGS = {
     provider: 'smart-local', // 'smart-local' | 'gemini' | 'openai'
     apiKey: '',
-    model: 'gemini-2.5-flash',
+    model: 'gemini-3.5-flash-lite',
     baseUrl: 'https://api.openai.com/v1'
   };
 
@@ -414,7 +414,7 @@
 
   function normalizeGeminiModel(modelStr) {
     const m = (modelStr || '').trim();
-    if (!m) return 'gemini-2.5-flash';
+    if (!m || m === 'gemini-2.5-flash') return 'gemini-3.5-flash-lite';
     return m;
   }
 
@@ -479,19 +479,22 @@
 
       async function callGeminiV1Beta(targetModel) {
         const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(targetModel)}:generateContent`;
+        const isNewGen = /^gemini-(4|3\.5)/i.test(targetModel);
+        const genConfig = expectJson
+          ? (isNewGen ? { responseMimeType: 'application/json' } : { temperature: 0.35, responseMimeType: 'application/json' })
+          : (isNewGen ? {} : { temperature: 0.7 });
+        const payload = {
+          systemInstruction: { parts: [{ text: systemPrompt }] },
+          contents: [{ role: 'user', parts: [{ text: userPrompt }] }]
+        };
+        if (Object.keys(genConfig).length > 0) payload.generationConfig = genConfig;
         const resp = await fetch(url, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
             'x-goog-api-key': apiKey
           },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: systemPrompt }] },
-            contents: [{ role: 'user', parts: [{ text: userPrompt }] }],
-            generationConfig: expectJson
-              ? { temperature: 0.35, responseMimeType: 'application/json' }
-              : { temperature: 0.7 }
-          })
+          body: JSON.stringify(payload)
         });
         if (!resp.ok) {
           const errData = await resp.json().catch(() => ({}));
@@ -505,7 +508,7 @@
 
       if (/^gemini-(4|3\.5)/i.test(model)) {
         try {
-          const url = 'https://generativelanguage.googleapis.com/v1/interactions';
+          const url = 'https://generativelanguage.googleapis.com/v1beta/interactions';
           const body = { model, system_instruction: systemPrompt, input: userPrompt, store: false };
           if (expectJson) body.response_format = { type: 'text', mime_type: 'application/json' };
           const resp = await fetch(url, {
@@ -516,6 +519,7 @@
           if (resp.ok) {
             const data = await resp.json();
             const steps = Array.isArray(data?.steps) ? data.steps : [];
+            const outputs = Array.isArray(data?.outputs) ? data.outputs : [];
             const textParts = [];
             for (const step of steps) {
               if (step?.type === 'model_output' && Array.isArray(step.content)) {
@@ -524,11 +528,14 @@
                 }
               }
             }
+            for (const out of outputs) {
+              if (out?.type === 'text' && out.text) textParts.push(out.text);
+            }
             const text = textParts.join('') || data?.output_text || '';
             if (text) return expectJson ? parseJsonSafely(text) : text.trim();
           }
-        } catch (_) { /* fall back to standard Gemini v1beta endpoint */ }
-        return callGeminiV1Beta('gemini-2.5-flash');
+        } catch (_) { /* fall back to generateContent for the same model */ }
+        return callGeminiV1Beta(model);
       }
 
       return callGeminiV1Beta(model);
